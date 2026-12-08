@@ -564,3 +564,30 @@ Amendment 11. `scripts/label_llm.py --split heldout` → `data/llm/heldout/<prom
 - With v3 the model marks fewer spans (259 against 272 per run; PhysicalObject 159 against 171, human 143), and boundary disagreements with the right type fall from 43.7 to 31.0 per run. Missed and extra spans barely change (3.0 → 4.3 and 5.3 → 5.7).
 - Decision rule: (a) not met. PhysicalObject rises by 0.034, above the 0.03 threshold, but the 95% interval over records includes 0. (b) met: micro-F1 does not fall. (c) met: State and Activity do not fall by more than 0.02. So, by the rule fixed in amendment 11, relabelling train_pool with v3 is not supported.
 - Reading: the rules change the model's output in the intended direction and the change is the same in every run; with 78 records it is not possible to tell whether the gain holds on other records. The interval reflects how much the result depends on which records are drawn, not run-to-run noise.
+
+### Amendment 12 (2026-12-08, written after the computation it describes): per-type active-learning efficiency
+Exploratory, and recorded after the fact. Unlike amendments 1–11, this one was written after the numbers below had been computed. It was added to keep the record complete. It does not change any earlier analysis or result.
+
+- Why: after supervisor feedback the report focuses on active learning, and its second question asks how the effect of active learning varies across entity types and budgets. The per-type learning curves (`2_per_type_learning_curves.png`) were descriptive only; this adds numbers to them.
+- Data: the existing laptop runs (`results/{random,uncertainty,hybrid}.jsonl`) and GPU replication runs (`results/gpu/`), seeds 1–10. The `test_per_entity` scores were already logged in every run. No model was retrained and no new data were used. The test set was used only as in the original runs.
+- Measures, the same as for the overall analysis but per entity type: (a) the share of training words at which the mean curve over seeds first reaches 90/95/98% of that type's full-data F1 (linear interpolation between budget points, as in `compare_all.py`); (b) AULC over 5–60% of the words; uncertainty − random and hybrid − random compared with an exact two-sided paired Wilcoxon signed-rank test over the 10 seeds. Property (5 test spans) is reported but not interpreted.
+- No hypothesis was stated beforehand, and no correction for the number of tests was applied. The p-values are descriptive and not confirmatory.
+- Script and outputs: `scripts/per_type.py` → `results/per_type.json`, `results/figures/7_per_type_budget.png`.
+
+## Results: per-type efficiency (computed 2026-12-08, exploratory)
+Amendment 12. Laptop runs; GPU in the last column.
+
+| Type (test spans) | Full-data F1 | Words to 95%: random / unc. / hybrid | AULC unc. − random | Seeds better | p | GPU: Δ, p |
+|---|---|---|---|---|---|---|
+| PhysicalObject (401) | 0.858 | 30.1 / 17.7 / 19.0% | +0.019 | 10/10 | 0.002 | +0.016, 0.004 |
+| State (74) | 0.907 | 19.4 / 14.1 / 13.0% | +0.021 | 9/10 | 0.010 | +0.018, 0.014 |
+| Process (25) | 0.908 | 25.9 / 20.1 / 20.7% | +0.027 | 10/10 | 0.002 | +0.016, 0.002 |
+| Activity (177) | 0.944 | 9.8 / 9.7 / 10.1% | +0.004 | 7/10 | 0.105 | +0.004, 0.084 |
+
+- PhysicalObject at 98% of its full-data F1: random 56% of the words, uncertainty 34%.
+- Hybrid does not beat uncertainty on any type.
+- Full-data precision / recall: PhysicalObject 0.80 / 0.93, State 0.88 / 0.94, Process 1.00 / 0.84, Activity 0.95 / 0.93. PhysicalObject is limited by precision: the model predicts more object spans than the annotators marked. The runs did not save predictions, so the kinds of PhysicalObject errors cannot be broken down without retraining.
+- Reading: the gain from uncertainty sampling comes from the types that are still being learned at small budgets. Activity reaches 95% with about 10% of the words under every strategy, so selection has little to improve there.
+
+## Few-shot LLM baseline against the learning curves (added 2026-12-08, descriptive, no new analysis)
+`scripts/plot_llm_baseline.py` reads `results/llm/rq3.json` (GPU human-label curves) and `results/llm/rq1.json` (LLM micro-F1 with 95% intervals) and draws `results/figures/8_llm_baseline.png`. It also prints where each mean curve crosses each LLM's F1, by linear interpolation. Uncertainty sampling overtakes `gemini-4-carbon` (0.836) at about 14.6% of the training words and Claude Opus 5.5 (0.820) at about 12.0%. Random selection overtakes them at about 20.3% and 14.7%. `qwen3.8-27b` (0.714) is below the 5% starting point. These points are approximate: the LLMs are scored on the 758 train_pool records and the NER model on the test set.
